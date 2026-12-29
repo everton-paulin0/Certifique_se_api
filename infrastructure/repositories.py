@@ -1,40 +1,133 @@
-from domain.models import CourseCompletion
-from certificates.models import PersonModel, CourseModel, CourseCompletionModel
+from datetime import date
+from typing import Optional
+from uuid import UUID
+
+from certificates.models import (
+    CertificateTemplateModel,
+    ParticipantCompletionModel,
+    TrainingSessionModel,
+)
+from domain.models import (
+    CertificateTemplate,
+    CourseCompletion,
+    ParticipantCompletion,
+    Person,
+    TrainingSession,
+)
+from infrastructure.mapper import CertificateMapper
+
+
+class DjangoTrainingSessionRepository:
+    def __init__(self, mapper: Optional[CertificateMapper] = None):
+        self.mapper = mapper or CertificateMapper()
+
+    def get_template(
+        self,
+        tenant_id: str,
+        code: str,
+        template_id: Optional[UUID] = None,
+    ) -> Optional[CertificateTemplate]:
+        template_model = None
+
+        if template_id is not None:
+            template_model = CertificateTemplateModel.objects.filter(
+                id=template_id,
+                tenant_id=tenant_id,
+            ).first()
+
+        if template_model is None:
+            template_model = CertificateTemplateModel.objects.filter(
+                tenant_id=tenant_id,
+                code=code,
+            ).first()
+
+        if template_model is None:
+            template_model = CertificateTemplateModel.objects.filter(
+                tenant_id=tenant_id,
+                is_default=True,
+            ).first()
+
+        if template_model is None:
+            return None
+
+        return self.mapper.template_to_domain(template_model)
+
+    def get_session_by_id(
+        self,
+        session_id: UUID,
+        tenant_id: Optional[str] = None,
+    ) -> Optional[TrainingSession]:
+        queryset = TrainingSessionModel.objects.prefetch_related("participants")
+        if tenant_id is not None:
+            queryset = queryset.filter(tenant_id=tenant_id)
+
+        session_model = queryset.filter(id=session_id).first()
+        if session_model is None:
+            return None
+
+        return self.mapper.session_to_domain(session_model)
+
+    def save_session(self, session: TrainingSession) -> TrainingSession:
+        template_model = CertificateTemplateModel.objects.get(
+            id=session.template_id,
+            tenant_id=session.tenant_id,
+        )
+
+        session_model, _ = TrainingSessionModel.objects.update_or_create(
+            id=session.id,
+            defaults=self.mapper.session_to_defaults(session, template_model),
+        )
+
+        for participant in session.participants:
+            ParticipantCompletionModel.objects.update_or_create(
+                id=participant.id,
+                defaults=self.mapper.participant_to_defaults(participant, session_model),
+            )
+
+        session.id = session_model.id
+        return session
+
 
 class DjangoCourseCompletionRepository:
+    """Adaptador de compatibilidade para o fluxo legado gravar como turma/participante."""
+
+    def __init__(self, session_repository: Optional[DjangoTrainingSessionRepository] = None):
+        self.session_repository = session_repository or DjangoTrainingSessionRepository()
+
     def save(self, completion: CourseCompletion) -> None:
-        # Busca ou cria o estudante no banco
-        student_model, _ = PersonModel.objects.get_or_create(
-            document=completion.student.document,
-            defaults={
-                "name": completion.student.name,
-                "signature_url": completion.student.signature_url
-            }
-        )
-
-        # Busca ou cria o instrutor no banco
-        instructor_model, _ = PersonModel.objects.get_or_create(
-            document=completion.instructor.document,
-            defaults={
-                "name": completion.instructor.name,
-                "signature_url": completion.instructor.signature_url
-            }
-        )
-
-        # Busca ou cria o curso no banco
-        course_model, _ = CourseModel.objects.get_or_create(
-            name=completion.course.name,
-            defaults={
-                "duration_hours": completion.course.duration_hours,
-                "start_date": completion.course.start_date,
-                "end_date": completion.course.end_date
-            }
-        )
-
-        # Salva a conclusão do curso vinculando os modelos
-        CourseCompletionModel.objects.create(
+        template = self.session_repository.get_template(
             tenant_id=completion.tenant_id,
-            student=student_model,
-            instructor=instructor_model,
-            course=course_model
+            code="DEFAULT",
         )
+        if template is None:
+            template_model, _ = CertificateTemplateModel.objects.get_or_create(
+                tenant_id=completion.tenant_id,
+                code="DEFAULT",
+                defaults={
+                    "name": "Template Padrão",
+                    "is_default": True,
+                },
+            )
+            template_id = template_model.id
+        else:
+            template_id = template.id
+
+        completion_date = completion.course.end_date or date.today()
+        session = TrainingSession(
+            tenant_id=completion.tenant_id,
+            template_id=template_id,
+            course=completion.course,
+            instructor=completion.instructor,
+            technical_responsible=completion.instructor,
+            participants=[
+                ParticipantCompletion(
+                    student=Person(
+                        name=completion.student.name,
+                        document=completion.student.document,
+                        signature_url=completion.student.signature_url,
+                    ),
+                    completion_date=completion_date,
+                )
+            ],
+        )
+        self.session_repository.save_session(session)
