@@ -1,37 +1,20 @@
 from pathlib import Path
-import pytest
-
-from adapters.test.helpers import FakeSessionRepositoryWithPersistence, _build_session
-from infrastructure.storage.local_storage import LocalStorageAdapter
-from use_cases.generate_certificates import GenerateCertificatesUseCase
+from typing import Union
 
 
-def test_local_storage_blocks_path_traversal(tmp_path: Path):
-    adapter = LocalStorageAdapter(base_dir=tmp_path, base_url="/media/artifacts")
+class LocalStorageAdapter:
+    def __init__(self, base_dir: Union[str, Path], base_url: str = "/media/artifacts") -> None:
+        self.base_dir = Path(base_dir).resolve()
+        self.base_url = base_url.rstrip("/")
 
-    with pytest.raises(ValueError, match="fora do diretório base"):
-        adapter.upload_bytes("../../outside.pdf", b"%PDF-1.4", "application/pdf")
+    def upload_bytes(self, blob_path: str, content: bytes, content_type: str) -> str:
+        relative_path = Path(blob_path.lstrip("/"))
+        target_path = (self.base_dir / relative_path).resolve()
 
+        if self.base_dir not in target_path.parents and target_path != self.base_dir:
+            raise ValueError(f"Caminho inválido fora do diretório base: {blob_path}")
 
-def test_local_storage_with_use_case(tmp_path: Path):
-    session = _build_session(tenant_id="tenant_local")
-    repo = FakeSessionRepositoryWithPersistence(
-        sessions={(session.tenant_id, session.id): session}
-    )
-    adapter = LocalStorageAdapter(base_dir=tmp_path, base_url="/media/artifacts")
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_bytes(content)
 
-    use_case = GenerateCertificatesUseCase(
-        session_repository=repo,
-        render_attendance_list=lambda _s: b"%PDF-lista",
-        render_certificate=lambda _s, p: f"%PDF-{p.student.name}".encode(),
-        storage_uploader=adapter.upload_bytes,
-    )
-
-    result = use_case.execute(session_id=session.id, tenant_id=session.tenant_id)
-
-    expected_attendance = (
-        tmp_path / "tenant_local" / "sessions" / str(session.id) / "lista_presenca.pdf"
-    )
-    assert expected_attendance.exists()
-    assert result.uploaded_urls[None].endswith("/lista_presenca.pdf")
-    assert len(repo.persistence_calls) == 1
+        return f"{self.base_url}/{relative_path.as_posix()}"

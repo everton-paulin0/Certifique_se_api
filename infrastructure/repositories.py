@@ -3,6 +3,8 @@ from typing import Dict, Optional
 from uuid import UUID
 
 from django.db import transaction
+from django.utils.timezone import now
+
 
 from certificates.models import (
     CertificateTemplateModel,
@@ -107,12 +109,26 @@ class DjangoTrainingSessionRepository:
                     f"Turma {session_id} não encontrada para o tenant '{tenant_id}'."
                 )
 
+            # for participant_id, url in certificate_pdf_urls.items():
+            #     ParticipantCompletionModel.objects.filter(
+            #         id=participant_id,
+            #         training_session_id=session_id,
+            #         training_session__tenant_id=tenant_id,
+            #     ).update(
+            #         certificate_pdf_url=url,
+            #         generated_at=now,
+            #     )
+            generated_timestamp = now()
+
             for participant_id, url in certificate_pdf_urls.items():
                 ParticipantCompletionModel.objects.filter(
                     id=participant_id,
-                    session_id=session_id,
-                    session__tenant_id=tenant_id,
-                ).update(certificate_pdf_url=url)
+                    training_session_id=session_id,
+                    training_session__tenant_id=tenant_id,
+                ).update(
+                    certificate_pdf_url=url,
+                    generated_at=generated_timestamp,
+                )
 
 
 class DjangoCourseCompletionRepository:
@@ -158,3 +174,6 @@ class DjangoCourseCompletionRepository:
             ],
         )
         self.session_repository.save_session(session)
+
+
+        

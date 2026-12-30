@@ -1,19 +1,16 @@
-# infrastructure/pdf/generator.py
+﻿# infrastructure/pdf/generator.py
 from io import BytesIO
-from typing import List, Optional
+from typing import Any, List, Optional
 import urllib.request
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
 from reportlab.pdfgen import canvas
 
-from domain.interfaces import PDFGeneratorInterface
-from domain.models import EnrollmentCertificateData
 
-
-class ReportLabPDFGenerator(PDFGeneratorInterface):
+class ReportLabPDFGenerator:
     """
-    Implementação concreta da interface PDFGeneratorInterface utilizando a biblioteca ReportLab.
+    Implementação concreta de gerador de PDF utilizando a biblioteca ReportLab.
     """
 
     def _download_image(self, url: Optional[str]) -> Optional[BytesIO]:
@@ -27,11 +24,18 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
             with urllib.request.urlopen(req, timeout=5) as response:
                 return BytesIO(response.read())
         except Exception:
-            # Em caso de falha na busca da imagem, continua sem interromper a geração
+            # Em caso de falha na busca da imagem, continua sem interromper a geração.
             return None
 
+    @staticmethod
+    def _truncate(text: Optional[str], max_len: int) -> str:
+        value = text or ""
+        if len(value) <= max_len:
+            return value
+        return value[: max_len - 1].rstrip() + "…"
+
     def generate_students_list_pdf(
-        self, enrollments: List[EnrollmentCertificateData]
+        self, enrollments: List[Any]
     ) -> BytesIO:
         buffer = BytesIO()
         pdf = canvas.Canvas(buffer, pagesize=A4)
@@ -67,29 +71,31 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
             buffer.seek(0)
             return buffer
 
-        pdf.setFont("Helvetica-Bold", 11)
+        pdf.setFont("Helvetica-Bold", 10)
         pdf.drawString(50, y_position, "#")
-        pdf.drawString(80, y_position, "Aluno / Documento")
-        pdf.drawString(280, y_position, "Curso")
-        pdf.drawString(450, y_position, "Instrutor")
+        pdf.drawString(75, y_position, "Aluno / Documento")
+        pdf.drawString(265, y_position, "Curso")
+        pdf.drawString(430, y_position, "Instrutor")
 
         y_position -= 20
-        pdf.setFont("Helvetica", 10)
+        pdf.setFont("Helvetica", 9.5)
 
         for idx, item in enumerate(enrollments, start=1):
             if y_position < 50:  # Paginação
                 pdf.showPage()
                 y_position = page_height - 50
-                pdf.setFont("Helvetica", 10)
+                pdf.setFont("Helvetica", 9.5)
+
+            student_label = self._truncate(
+                f"{item.student.name} ({item.student.document})", 36
+            )
+            course_label = self._truncate(item.course.name, 28)
+            instructor_label = self._truncate(item.instructor.name, 24)
 
             pdf.drawString(50, y_position, str(idx))
-            pdf.drawString(
-                80,
-                y_position,
-                f"{item.student.name} ({item.student.document})",
-            )
-            pdf.drawString(280, y_position, item.course.name)
-            pdf.drawString(450, y_position, item.instructor.name)
+            pdf.drawString(75, y_position, student_label)
+            pdf.drawString(265, y_position, course_label)
+            pdf.drawString(430, y_position, instructor_label)
 
             y_position -= 25
 
@@ -99,7 +105,7 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         return buffer
 
     def generate_individual_certificate_pdf(
-        self, enrollment: EnrollmentCertificateData
+        self, enrollment: Any
     ) -> BytesIO:
         buffer = BytesIO()
         # Formato Paisagem (A4 Deitado) ideal para certificados

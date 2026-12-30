@@ -28,9 +28,10 @@ def _seed_session(tenant_id: str = "tenant_a"):
         instructor_name="Carlos Mendes",
         technical_responsible_name="Carlos Mendes",
     )
+    
     p_apto = ParticipantCompletionModel.objects.create(
         id=uuid4(),
-        session=session,
+        training_session=session,
         student_name="João Silva",
         student_document="123.456.789-00",
         completion_date=date(2026, 12, 2),
@@ -40,7 +41,7 @@ def _seed_session(tenant_id: str = "tenant_a"):
     )
     p_outro = ParticipantCompletionModel.objects.create(
         id=uuid4(),
-        session=session,
+        training_session=session,
         student_name="Marcos Lima",
         student_document="234.567.890-11",
         completion_date=date(2026, 12, 2),
