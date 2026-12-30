@@ -1,6 +1,8 @@
 from datetime import date
-from typing import Optional
+from typing import Dict, Optional
 from uuid import UUID
+
+from django.db import transaction
 
 from certificates.models import (
     CertificateTemplateModel,
@@ -86,6 +88,31 @@ class DjangoTrainingSessionRepository:
 
         session.id = session_model.id
         return session
+
+    def save_generated_artifacts_urls(
+        self,
+        session_id: UUID,
+        tenant_id: str,
+        attendance_list_pdf_url: Optional[str],
+        certificate_pdf_urls: Dict[UUID, str],
+    ) -> None:
+        with transaction.atomic():
+            updated = TrainingSessionModel.objects.filter(
+                id=session_id,
+                tenant_id=tenant_id,
+            ).update(attendance_list_pdf_url=attendance_list_pdf_url)
+
+            if updated == 0:
+                raise ValueError(
+                    f"Turma {session_id} não encontrada para o tenant '{tenant_id}'."
+                )
+
+            for participant_id, url in certificate_pdf_urls.items():
+                ParticipantCompletionModel.objects.filter(
+                    id=participant_id,
+                    session_id=session_id,
+                    session__tenant_id=tenant_id,
+                ).update(certificate_pdf_url=url)
 
 
 class DjangoCourseCompletionRepository:

@@ -8,7 +8,7 @@
 - [x] **Infraestrutura base e Admin** (`infrastructure/mapper.py`, `infrastructure/repositories.py`, `TabularInline`, `PROTECT` em template) — 90%
 - [x] **Suíte de testes unitários inicial** (`pytest` + `pytest-django`, `pytest.ini`, `adapters/test/test_generate_certificates.py` com 2 testes passando) — 100% (núcleo atual)
 - [~] **Caso de uso de emissão** (`use_cases/generate_certificates.py` — filtro NR-18 e isolamento por `tenant_id` prontos; falta expor/persistir `uploaded_urls`) — 65%
-- [ ] **Motor documental (`.docx` → PDF)** (alinhar `domain/interfaces.py`, remover/isolar dependência legada de `EnrollmentCertificateData` em `infrastructure/pdf/generator.py`, integrar `docxtpl` + LibreOffice) — 15%
+- [X] **Motor documental (`.docx` → PDF)** (alinhar `domain/interfaces.py`, remover/isolar dependência legada de `EnrollmentCertificateData` em `infrastructure/pdf/generator.py`, integrar `docxtpl` + LibreOffice) — 15%
 - [ ] **Armazenamento em nuvem** (adaptador Azure Blob Storage + gravação de URLs de lista e certificados) — 0%
 - [ ] **Testes de integração / E2E** (repositório real com PostgreSQL + fluxo multitenant ponta a ponta) — 0%
 

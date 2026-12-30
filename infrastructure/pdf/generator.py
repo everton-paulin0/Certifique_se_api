@@ -1,7 +1,7 @@
 # infrastructure/pdf/generator.py
-import urllib.request
 from io import BytesIO
 from typing import List, Optional
+import urllib.request
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4, landscape
@@ -21,9 +21,8 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         if not url:
             return None
         try:
-
             req = urllib.request.Request(
-                url, headers={'User-Agent': 'Mozilla/5.0'}
+                url, headers={"User-Agent": "Mozilla/5.0"}
             )
             with urllib.request.urlopen(req, timeout=5) as response:
                 return BytesIO(response.read())
@@ -38,6 +37,8 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         pdf = canvas.Canvas(buffer, pagesize=A4)
         page_width, page_height = A4
 
+        tenant_id = enrollments[0].tenant_id if enrollments else "N/A"
+
         # Cabeçalho do Relatório
         pdf.setFont("Helvetica-Bold", 16)
         pdf.drawString(50, page_height - 50, "LISTA CONSOLIDADA DE ALUNOS E CURSOS")
@@ -47,7 +48,7 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         pdf.drawString(
             50,
             page_height - 68,
-            f"Total de registros: {len(enrollments)} | Identificador do Tenant: {enrollments[0].tenant_id}",
+            f"Total de registros: {len(enrollments)} | Identificador do Tenant: {tenant_id}",
         )
 
         # Linha Divisória
@@ -57,6 +58,14 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         # Tabela Simples
         y_position = page_height - 110
         pdf.setFillColor(colors.black)
+
+        if not enrollments:
+            pdf.setFont("Helvetica-Oblique", 11)
+            pdf.drawString(50, y_position, "Nenhum registro encontrado para este tenant.")
+            pdf.showPage()
+            pdf.save()
+            buffer.seek(0)
+            return buffer
 
         pdf.setFont("Helvetica-Bold", 11)
         pdf.drawString(50, y_position, "#")
@@ -153,14 +162,13 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         student_sig_img = self._download_image(enrollment.student.signature_url)
         if student_sig_img:
             try:
-
                 pdf.drawImage(
                     student_sig_img,
                     180,
                     y_sig + 5,
                     width=100,
                     height=40,
-                    mask='auto',
+                    mask="auto",
                     preserveAspectRatio=True,
                 )
             except Exception:
@@ -175,14 +183,13 @@ class ReportLabPDFGenerator(PDFGeneratorInterface):
         instructor_sig_img = self._download_image(enrollment.instructor.signature_url)
         if instructor_sig_img:
             try:
-
                 pdf.drawImage(
                     instructor_sig_img,
                     page_width - 290,
                     y_sig + 5,
                     width=100,
                     height=40,
-                    mask='auto',
+                    mask="auto",
                     preserveAspectRatio=True,
                 )
             except Exception:

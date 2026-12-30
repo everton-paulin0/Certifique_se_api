@@ -70,3 +70,15 @@ DATABASES = {
 
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = '/static/'
+
+# Media & Artifact Storage (Sprint 6)
+MEDIA_URL = os.getenv('LOCAL_STORAGE_BASE_URL', '/media/artifacts/')
+MEDIA_ROOT = BASE_DIR / os.getenv('LOCAL_STORAGE_DIR', 'media/artifacts')
+
+STORAGE_PROVIDER = os.getenv('STORAGE_PROVIDER', 'local')
+LOCAL_STORAGE_DIR = str(MEDIA_ROOT)
+LOCAL_STORAGE_BASE_URL = MEDIA_URL.rstrip('/')
+
+AZURE_STORAGE_CONNECTION_STRING = os.getenv('AZURE_STORAGE_CONNECTION_STRING', '')
+AZURE_STORAGE_CONTAINER_NAME = os.getenv('AZURE_STORAGE_CONTAINER_NAME', 'certificates')
+LIBREOFFICE_BINARY = os.getenv('LIBREOFFICE_BINARY', 'soffice')
