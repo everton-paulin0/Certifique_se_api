@@ -98,37 +98,64 @@ class DjangoTrainingSessionRepository:
         attendance_list_pdf_url: Optional[str],
         certificate_pdf_urls: Dict[UUID, str],
     ) -> None:
+        normalized_tenant = (tenant_id or "").strip()
+        if not normalized_tenant:
+            raise ValueError("tenant_id não pode ser vazio.")
+
+        cleaned_attendance_url: Optional[str] = None
+        if attendance_list_pdf_url is not None:
+            cleaned_attendance_url = attendance_list_pdf_url.strip()
+            if not cleaned_attendance_url:
+                raise ValueError("attendance_list_pdf_url não pode ser vazia.")
+
+        cleaned_cert_urls: Dict[UUID, str] = {}
+        for participant_id, url in certificate_pdf_urls.items():
+            cleaned_url = (url or "").strip()
+            if not cleaned_url:
+                raise ValueError(
+                    f"URL de certificado vazia para o participante {participant_id}."
+                )
+            cleaned_cert_urls[participant_id] = cleaned_url
+
         with transaction.atomic():
             updated = TrainingSessionModel.objects.filter(
                 id=session_id,
-                tenant_id=tenant_id,
-            ).update(attendance_list_pdf_url=attendance_list_pdf_url)
+                tenant_id=normalized_tenant,
+            ).update(attendance_list_pdf_url=cleaned_attendance_url)
 
             if updated == 0:
                 raise ValueError(
-                    f"Turma {session_id} não encontrada para o tenant '{tenant_id}'."
+                    f"Turma {session_id} não encontrada para o tenant '{normalized_tenant}'."
                 )
 
-            # for participant_id, url in certificate_pdf_urls.items():
-            #     ParticipantCompletionModel.objects.filter(
-            #         id=participant_id,
-            #         training_session_id=session_id,
-            #         training_session__tenant_id=tenant_id,
-            #     ).update(
-            #         certificate_pdf_url=url,
-            #         generated_at=now,
-            #     )
-            generated_timestamp = now()
+            if not cleaned_cert_urls:
+                return
 
-            for participant_id, url in certificate_pdf_urls.items():
-                ParticipantCompletionModel.objects.filter(
-                    id=participant_id,
+            participants = list(
+                ParticipantCompletionModel.objects.select_for_update().filter(
+                    id__in=list(cleaned_cert_urls.keys()),
                     training_session_id=session_id,
-                    training_session__tenant_id=tenant_id,
-                ).update(
-                    certificate_pdf_url=url,
-                    generated_at=generated_timestamp,
+                    training_session__tenant_id=normalized_tenant,
                 )
+            )
+
+            found_ids = {p.id for p in participants}
+            missing_ids = set(cleaned_cert_urls.keys()) - found_ids
+            if missing_ids:
+                raise ValueError(
+                    f"Participantes inválidos ou fora da turma {session_id} "
+                    f"para o tenant '{normalized_tenant}': {sorted(str(i) for i in missing_ids)}"
+                )
+
+            generated_timestamp = now()
+            for participant in participants:
+                participant.certificate_pdf_url = cleaned_cert_urls[participant.id]
+                participant.generated_at = generated_timestamp
+
+            ParticipantCompletionModel.objects.bulk_update(
+                participants,
+                ["certificate_pdf_url", "generated_at"],
+            )
 
 
 class DjangoCourseCompletionRepository:
